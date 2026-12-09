@@ -1,8 +1,8 @@
-# GenMem v1 implementation plan
+# SGMem v1 implementation plan
 
 Dec 9, 2026 · @Dan
 
-GenMem v1 is built as 23 work packages across six phases, each sized for one Claude Code session and one reviewed pull request. The architecture and its decisions live in the GenMem v1 architecture plan; this doc says what gets built in what order.
+SGMem v1 is built as 23 work packages across six phases, each sized for one Claude Code session and one reviewed pull request. The architecture and its decisions live in the SGMem v1 architecture plan; this doc says what gets built in what order.
 
 ## How to work
 
@@ -34,12 +34,12 @@ Phase 1 delivers a proxy that changes nothing about responses but authenticates,
 | WP | Scope | Done when |
 | --- | --- | --- |
 | 1.1 Repo scaffold | `uv` project, FastAPI app factory, pydantic-settings config, ruff, mypy, pytest, Dockerfile, `compose.yaml` (api, worker stub, db), Alembic baseline, GitHub Actions CI | `docker compose up` brings up a healthy api and db on Linux; CI runs lint, types and tests green |
-| 1.2 Identity and data access | `users`, `api_keys` tables; hashed keys; data-access module with mandatory `user_id`; row-level security policies; `genmem users create` and `genmem keys create` CLI | A cross-user test (user A cannot read user B's rows, even with a query bug) passes in CI |
-| 1.3 Upstream adapter and proxy | OpenAI-compatible adapter (base URL, key, model); `/v1/chat/completions` streaming and non-streaming, `/v1/models`; key auth; timeouts; fail-open scaffolding | LibreChat and Open WebUI chat through GenMem to Ollama and to llama.cpp with byte-identical responses, tool calls included |
-| 1.4 Conversations and turns | `conversations`, `turns`, `recall_log` tables; `X-GenMem-Conversation` header; fingerprint fallback; turn hashing and dedupe; off-the-record flag | Resending a full history stores no duplicate turns; an edited early message starts a new conversation; off-the-record turns are not stored |
+| 1.2 Identity and data access | `users`, `api_keys` tables; hashed keys; data-access module with mandatory `user_id`; row-level security policies; `sgmem users create` and `sgmem keys create` CLI | A cross-user test (user A cannot read user B's rows, even with a query bug) passes in CI |
+| 1.3 Upstream adapter and proxy | OpenAI-compatible adapter (base URL, key, model); `/v1/chat/completions` streaming and non-streaming, `/v1/models`; key auth; timeouts; fail-open scaffolding | LibreChat and Open WebUI chat through SGMem to Ollama and to llama.cpp with byte-identical responses, tool calls included |
+| 1.4 Conversations and turns | `conversations`, `turns`, `recall_log` tables; `X-SGMem-Conversation` header; fingerprint fallback; turn hashing and dedupe; off-the-record flag | Resending a full history stores no duplicate turns; an edited early message starts a new conversation; off-the-record turns are not stored |
 | 1.5 Eval harness | Scenario format (YAML: sessions, planted facts, questions, expected answers); runner that drives sessions through the proxy and asks questions; exact-match plus LLM-judge scoring; LongMemEval subset loader; first 5 hand-written scenarios; report per run with model versions | A no-memory baseline report exists for the target memory and chat models, stored in the repo |
 
-**Gate.** Both clients work unchanged through GenMem, and the cross-user test runs in CI.
+**Gate.** Both clients work unchanged through SGMem, and the cross-user test runs in CI.
 
 ## Phase 2: extract and recall
 
@@ -52,7 +52,7 @@ Phase 2 is the first version that remembers: facts are extracted after a convers
 | 2.3 Job queue and worker | Postgres-backed queue (Procrastinate); worker role in Compose; per-user lock; idle-timeout and turn-cap scheduling; jobs yield while the upstream is busy | Two overlapping extract jobs for one user run one after the other; a job killed mid-run is retried |
 | 2.4 Extraction | Extraction prompt with JSON schema output (facts, entity tags, validity start); regex secret pre-pass; Laya importance and sensitivity; `memories`, `memory_entities`, `memory_sources` | Planted facts from the 5 hand-written scenarios are extracted; no planted secret is ever stored |
 | 2.5 Recall and injection | Candidate vector search; score by relevance, bucket value and recency; core profile; token budget; memory block before the latest user message; access updates; recall log; Laya-gated query rewrite | Recall adds under 100 ms without rewrite; database down means the request still succeeds without memory |
-| 2.6 Web UI v1 | Jinja and HTMX pages: memory list and search, edit, delete, pin to core profile, health status; served by the api role behind the GenMem key | You can find, edit and delete any memory; health shows database, embeddings, Laya, upstream and queue depth |
+| 2.6 Web UI v1 | Jinja and HTMX pages: memory list and search, edit, delete, pin to core profile, health status; served by the api role behind the SGMem key | You can find, edit and delete any memory; health shows database, embeddings, Laya, upstream and queue depth |
 
 **Gate.** The eval harness beats the no-memory baseline from WP 1.5 on the target hardware.
 
@@ -94,12 +94,12 @@ Phase 5 adds reflection last, behind a config flag, and ends with an ablation th
 
 ## Phase 6: release and daily driver
 
-Phase 6 ends v1: GenMem becomes your daily memory layer for several weeks, and the defaults are tuned from that real use.
+Phase 6 ends v1: SGMem becomes your daily memory layer for several weeks, and the defaults are tuned from that real use.
 
 | WP | Scope | Done when |
 | --- | --- | --- |
 | 6.1 Packaging and docs | First-run setup (create user and key); `.env.example` with every setting documented; setup guides for Linux (tested), macOS and Windows WSL2; LibreChat and Open WebUI config examples, including the conversation header | A fresh Linux machine goes from clone to a remembering LibreChat by following the README alone |
-| 6.2 Daily-driver period | Use GenMem for all LibreChat and Open WebUI chats; keep a log of wrong, missing and surprising recalls; tune weights, thresholds, idle timeout and token budget from the log and recall data | The definition of done: several weeks of daily use, clearly better than no memory |
+| 6.2 Daily-driver period | Use SGMem for all LibreChat and Open WebUI chats; keep a log of wrong, missing and surprising recalls; tune weights, thresholds, idle timeout and token budget from the log and recall data | The definition of done: several weeks of daily use, clearly better than no memory |
 | 6.3 Public release (optional) | Public repository under Apache-2.0, eval results, launch write-up with the reflection verdict | Repo public and the write-up posted |
 
 **Gate.** Your own judgment after the daily-driver period, backed by the log. 6.3 can follow later without blocking v1.
@@ -109,13 +109,13 @@ Phase 6 ends v1: GenMem becomes your daily memory layer for several weeks, and t
 The repository is one Python package with the hot path, memory logic, jobs and adapters in separate modules, so each WP touches a predictable set of files.
 
 ```
-genmem/
+semanticgenerativememory/
   CLAUDE.md              rules for Claude Code
   compose.yaml           api, worker, db
   Dockerfile
   pyproject.toml         uv-managed
   migrations/            Alembic
-  src/genmem/
+  src/sgmem/
     config.py            pydantic-settings
     cli.py               users, keys, maintenance
     app.py               FastAPI app factory
