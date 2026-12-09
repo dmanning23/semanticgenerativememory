@@ -1,6 +1,6 @@
-# GenMem
+# SGMem
 
-GenMem is a self-hosted memory layer for AI chat clients. It runs as an
+SGMem (Semantic Generative Memory) is a self-hosted memory layer for AI chat clients. It runs as an
 OpenAI-compatible proxy between clients (LibreChat, Open WebUI, any
 OpenAI-compatible client) and a model server (Ollama, llama.cpp, vLLM, or a
 cloud API). It extracts facts about the user from conversations, stores them
@@ -68,7 +68,7 @@ architecture decision.
 ## Repository layout
 
 ```
-src/genmem/
+src/sgmem/
   config.py    settings (pydantic-settings, env vars / .env)
   cli.py       users, keys, maintenance commands
   app.py       FastAPI app factory

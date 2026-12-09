@@ -1,10 +1,10 @@
-# GenMem v1 architecture plan
+# SGMem v1 architecture plan
 
 Dec 7, 2026 · @Dan
 
 ## Overview
 
-GenMem is a self-hosted memory layer that sits between AI clients and the model server, so any OpenAI-compatible client remembers its user across sessions without the user typing anything in. It applies the Generative Agents memory model (Park et al., 2023) to a real user, and adds what that model lacks for one: consolidation of contradictions, time-bounded facts, forgetting, and reflection with provenance.
+SGMem (Semantic Generative Memory) is a self-hosted memory layer that sits between AI clients and the model server, so any OpenAI-compatible client remembers its user across sessions without the user typing anything in. It applies the Generative Agents memory model (Park et al., 2023) to a real user, and adds what that model lacks for one: consolidation of contradictions, time-bounded facts, forgetting, and reflection with provenance.
 
 **Goals for v1**
 
@@ -25,7 +25,7 @@ GenMem is a self-hosted memory layer that sits between AI clients and the model 
 
 | Area | Decision |
 | --- | --- |
-| Definition of done | v1 is done when GenMem is the owner's daily driver with LibreChat or Open WebUI for several weeks and clearly better than no memory |
+| Definition of done | v1 is done when SGMem is the owner's daily driver with LibreChat or Open WebUI for several weeks and clearly better than no memory |
 | Team | Solo architect; Claude Code writes most of the implementation. Work is sized as reviewable packages |
 | Target hardware | 8–16 GB VRAM: a 7–14B quantized memory model beside or swapped with the chat model |
 | Primary platform | Linux, tested first; macOS and Windows (WSL2) documented |
@@ -35,12 +35,12 @@ GenMem is a self-hosted memory layer that sits between AI clients and the model 
 
 ## User experience
 
-The user points their AI client at GenMem, and from then on facts about them persist across sessions and clients; they can see what GenMem knows, why, and correct or delete anything in a local web UI.
+The user points their AI client at SGMem, and from then on facts about them persist across sessions and clients; they can see what SGMem knows, why, and correct or delete anything in a local web UI.
 
 | Area | v1 behaviour |
 | --- | --- |
 | Audience | Solo self-hoster. Users, keys and per-user isolation are in the design; no admin tooling. |
-| Install | `docker compose up` starts GenMem and Postgres, pointed at an existing model server or cloud API. |
+| Install | `docker compose up` starts SGMem and Postgres, pointed at an existing model server or cloud API. |
 | Integration | OpenAI-compatible proxy: change the client's base URL (LibreChat, Open WebUI, any compatible client). |
 | Timing | Facts appear in later conversations, after extraction runs on idle; not within the same chat. |
 | Scope | Global only. `project_id` exists in the schema for v2. |
@@ -53,11 +53,11 @@ The user points their AI client at GenMem, and from then on facts about them per
 | Latency | Up to 1–2 s added before the first token, allowing an optional query-rewrite step. |
 | Failures | Fail open, quietly: the request is forwarded without memory and the error is logged. |
 
-**Identity.** GenMem owns identity: each person has a GenMem API key, and requests are attributed by key, never by a client-supplied user name. A trusted multi-user front end may forward user IDs under a service key (v2 for LibreChat multi-user).
+**Identity.** SGMem owns identity: each person has an SGMem API key, and requests are attributed by key, never by a client-supplied user name. A trusted multi-user front end may forward user IDs under a service key (v2 for LibreChat multi-user).
 
 ## System overview
 
-GenMem is one Python image run in two roles beside a Postgres container: `api` handles the hot path and the web UI, `worker` does all memory writes, and both share one database.
+SGMem is one Python image run in two roles beside a Postgres container: `api` handles the hot path and the web UI, `worker` does all memory writes, and both share one database.
 
 &#91;embedded content: system overview · 3 containers, 2 external model servers\]
 
@@ -75,7 +75,7 @@ The api role calls the memory model only for optional query rewrite; extraction,
 | Memory unit | Atomic fact with entity tags, importance, timestamps, validity interval, provenance |
 | Raw transcripts | Kept for a retention period (default 30 days), linked to facts |
 | Extraction trigger | Idle timeout plus turn cap, new turns only |
-| Conversation identity | `X-GenMem-Conversation` header, fingerprint fallback, turn hashes for dedupe |
+| Conversation identity | `X-SGMem-Conversation` header, fingerprint fallback, turn hashes for dedupe |
 | Injection | Delimited block before the latest user message, 1,500-token budget |
 | Migrations | Alembic |
 
@@ -83,8 +83,8 @@ The api role calls the memory model only for optional query rewrite; extraction,
 
 The hot path only reads memory and never writes it: it retrieves, injects, streams the response through, and records the new turns for the worker. Every step after authentication fails open.
 
-1. **Authenticate.** Resolve the GenMem API key to a user. Unknown key: reject with 401 (the only step that fails closed).
-2. **Identify the conversation.** Use `X-GenMem-Conversation` when present (LibreChat can send `{{LIBRECHAT_BODY_CONVERSATIONID}}`); otherwise fingerprint the system prompt and first user message.
+1. **Authenticate.** Resolve the SGMem API key to a user. Unknown key: reject with 401 (the only step that fails closed).
+2. **Identify the conversation.** Use `X-SGMem-Conversation` when present (LibreChat can send `{{LIBRECHAT_BODY_CONVERSATIONID}}`); otherwise fingerprint the system prompt and first user message.
 3. **Check off-the-record.** A header or a dedicated endpoint path marks the conversation as off the record: recall still runs, capture is skipped.
 4. **Build the retrieval query.** Take the last few user turns. In auto mode, Laya decides whether the message needs rewriting; if it does, the memory model writes a standalone search query (see Retrieval).
 5. **Retrieve and rank.** Embed the query, run vector search filtered to the user and active memories, then score by relevance, importance and recency (see Retrieval).
@@ -180,7 +180,7 @@ sim is cosine similarity, v(bucket) maps the Laya importance bucket to a value f
 **Injection.** Selected memories fill a token budget (default 1,500 including the core profile), highest score first, inserted as one block before the latest user message:
 
 ```markdown
-<memory source="genmem">
+<memory source="sgmem">
 Known facts about the user:
 - Prefers concise answers. (stated 2026-11-02)
 - Moved to Denver in October 2026. (stated 2026-10-14)
@@ -193,7 +193,7 @@ Placing the block late keeps the earlier prompt identical between turns, so loca
 
 ## Forgetting, deletion, and privacy
 
-GenMem distinguishes three ways a memory stops being used, because each has a different cost when it goes wrong.
+SGMem distinguishes three ways a memory stops being used, because each has a different cost when it goes wrong.
 
 | Mechanism | Trigger | Effect | Reversible |
 | --- | --- | --- | --- |
@@ -213,25 +213,25 @@ GenMem distinguishes three ways a memory stops being used, because each has a di
 
 ## Configuration and deployment
 
-GenMem ships as one Docker image and a Compose file with three services: `api`, `worker` and `db` (`pgvector/pgvector:pg17` with a named volume). The model server is external: an existing Ollama, LM Studio or llama.cpp, or a cloud API.
+SGMem ships as one Docker image and a Compose file with three services: `api`, `worker` and `db` (`pgvector/pgvector:pg17` with a named volume). The model server is external: an existing Ollama, LM Studio or llama.cpp, or a cloud API.
 
 **Adapters.** Three slots share one adapter interface, each configured with a base URL, an optional key and a model name:
 
 | Slot | Default | Alternatives |
 | --- | --- | --- |
 | Chat upstream | Local OpenAI-compatible server (Ollama at `http://host.docker.internal:11434/v1`) | OpenAI, OpenRouter, LM Studio, llama.cpp, Anthropic's OpenAI-compatible endpoint; native Anthropic through LiteLLM later |
-| Memory model | Same local server, model chosen separately | Any of the above; cloud requires `GENMEM_MEMORY_MODEL_CLOUD_ACK=true` |
+| Memory model | Same local server, model chosen separately | Any of the above; cloud requires `SGMEM_MEMORY_MODEL_CLOUD_ACK=true` |
 | Embeddings | Built-in ONNX (small English model, e.g. bge-small) | Any OpenAI-compatible `/v1/embeddings` endpoint |
 
 **Configuration** comes from environment variables or a `.env` file: database URL, adapter settings, upstream API keys, token budget, extraction triggers, retention days, decay thresholds and query-rewrite mode. Upstream keys live only there, never in the database.
 
-**Client setup.** The user creates a GenMem key on first run (CLI command or web UI), then sets the client's base URL to `http://localhost:<port>/v1` and its API key to the GenMem key. LibreChat additionally sends `X-GenMem-Conversation: '{{LIBRECHAT_BODY_CONVERSATIONID}}'` through its custom endpoint `headers`.
+**Client setup.** The user creates an SGMem key on first run (CLI command or web UI), then sets the client's base URL to `http://localhost:<port>/v1` and its API key to the SGMem key. LibreChat additionally sends `X-SGMem-Conversation: '{{LIBRECHAT_BODY_CONVERSATIONID}}'` through its custom endpoint `headers`.
 
 **Migrations** run with Alembic on `api` start-up. **Health** is exposed at `/healthz` (database, embedding model, upstream reachability, queue depth) and shown in the web UI.
 
 ## Build phases and evaluation
 
-GenMem is built in six phases, and no phase starts until the previous phase's eval gate passes. The eval harness is built in phase 1, before any memory feature, so every later change is measured against it.
+SGMem is built in six phases, and no phase starts until the previous phase's eval gate passes. The eval harness is built in phase 1, before any memory feature, so every later change is measured against it.
 
 &#91;embedded content: build phases · 6 phases, each with an exit gate\]
 
@@ -277,7 +277,7 @@ The largest risk is memory quality from small local models: extraction, consolid
 
 **v3: paid hosted service**
 
-A hosted GenMem for people without local hardware or who don't want to self-host. It changes the threat model more than the architecture:
+A hosted SGMem for people without local hardware or who don't want to self-host. It changes the threat model more than the architecture:
 
 - Per-user isolation becomes a security boundary between paying customers: row-level security, per-tenant encryption at rest, and isolation tests on every release.
 - Signup, billing, usage limits and key management replace the single-user setup.
