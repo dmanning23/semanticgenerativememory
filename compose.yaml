@@ -1,0 +1,49 @@
+x-sgmem-env: &sgmem-env
+  SGMEM_DATABASE_URL: postgresql+asyncpg://sgmem:${POSTGRES_PASSWORD:-sgmem}@db:5432/sgmem
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: sgmem
+      POSTGRES_DB: sgmem
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sgmem}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sgmem"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build: .
+    command: api
+    environment: *sgmem-env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status==200 else 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  worker:
+    build: .
+    command: worker
+    environment: *sgmem-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
