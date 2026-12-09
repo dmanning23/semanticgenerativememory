@@ -5,7 +5,13 @@ from sgmem.config import Settings
 
 
 def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    for k in ("SGMEM_HOST", "SGMEM_PORT", "SGMEM_LOG_LEVEL", "SGMEM_DATABASE_URL"):
+    for k in (
+        "SGMEM_HOST",
+        "SGMEM_PORT",
+        "SGMEM_LOG_LEVEL",
+        "SGMEM_DATABASE_URL",
+        "SGMEM_HEALTHZ_DB_TIMEOUT_S",
+    ):
         monkeypatch.delenv(k, raising=False)
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.host == "127.0.0.1"
