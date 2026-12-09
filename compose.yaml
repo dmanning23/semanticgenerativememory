@@ -1,9 +1,12 @@
+name: sgmem
+
 x-sgmem-env: &sgmem-env
   SGMEM_DATABASE_URL: postgresql+asyncpg://sgmem:${POSTGRES_PASSWORD:-sgmem}@db:5432/sgmem
 
 services:
   db:
     image: pgvector/pgvector:pg17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: sgmem
       POSTGRES_DB: sgmem
@@ -11,7 +14,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sgmem"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sgmem -d sgmem"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -19,6 +22,9 @@ services:
 
   api:
     build: .
+    image: sgmem:local
+    init: true
+    restart: unless-stopped
     command: api
     environment: *sgmem-env
     depends_on:
@@ -38,7 +44,9 @@ services:
       start_period: 10s
 
   worker:
-    build: .
+    image: sgmem:local
+    init: true
+    restart: unless-stopped
     command: worker
     environment: *sgmem-env
     depends_on:
